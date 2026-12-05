@@ -39,7 +39,7 @@
     </div>
   </div>
 
-  <!-- 도면 뷰포트 (핀치 줌 & 버튼 확대/축소 & 10초 자동 복귀 지원) -->
+  <!-- 도면 뷰포트 (핀치 줌 & 더블탭 & 버튼 확대/축소 & 10초 자동 복귀 지원) -->
   <main class="map-viewport" id="map-viewport">
     <div class="zoom-wrapper" id="zoom-wrapper">
       <div class="map-container" id="map-container">
@@ -54,7 +54,7 @@
       <button type="button" class="zoom-btn" onclick="changeZoom(-0.35)" title="축소">−</button>
       <button type="button" class="zoom-btn reset" onclick="resetZoom()" title="화면 맞춤">맞춤</button>
     </div>
-    <p class="zoom-hint">💡 두 손가락 또는 버튼으로 확대 후 좌우로 이동할 수 있으며, 10초간 입력이 없으면 원래 크기로 돌아갑니다</p>
+    <p class="zoom-hint">💡 원하는 위치에 두 손가락(또는 두 번 터치)으로 확대 후 자유롭게 이동할 수 있으며, 10초간 입력이 없으면 원래 크기로 돌아갑니다</p>
   </main>
 
   <!-- 완강기 상세 정보 바텀 시트 -->
@@ -81,15 +81,19 @@
         </button>
       </div>
 
-      <!-- [외부인용] 재학생·교직원 인증 유도 잠금 박스 -->
+      <!-- [외부인용] 재학생 / 교직원 분리 인증 잠금 박스 -->
       <div id="student-lock-box" class="student-lock-box">
         <p class="lock-title">🔒 상세 제원은 재학생·교직원 전용입니다</p>
-        <p class="lock-desc">설치 위치, 형식·제조번호, 제조년월, 로프 길이 및 최대하중을 확인하려면 학번(10자리) 또는 교번(6자리)을 입력하세요.</p>
-        <div class="inline-auth-form">
-          <input type="text" id="inline-student-id" maxlength="10" inputmode="numeric" placeholder="학번 10자리 또는 교번 6자리 입력" />
-          <button type="button" onclick="verifyStudentId('inline-student-id')">인증</button>
+        <div id="inline-role-tabs" style="display:flex; gap:6px; margin:8px 0;">
+          <button type="button" id="inline-tab-student" onclick="selectAuthRole('inline', 'student')" style="flex:1; padding:7px 8px; border-radius:8px; border:1.5px solid #1e3a8a; background:#1e3a8a; color:#fff; font-weight:700; font-size:0.82rem; cursor:pointer;">🎓 재학생 (학번 10자리)</button>
+          <button type="button" id="inline-tab-staff" onclick="selectAuthRole('inline', 'staff')" style="flex:1; padding:7px 8px; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#475569; font-weight:700; font-size:0.82rem; cursor:pointer;">🏫 교직원 (교번 6자리)</button>
         </div>
-        <p id="inline-auth-error" class="auth-error-msg hidden">⚠️ 학번(숫자 10자리) 또는 교번(숫자 6자리)을 정확히 입력해 주세요.</p>
+        <p id="inline-role-desc" class="lock-desc">설치 위치, 형식·제조번호, 제조년월, 로프 길이 및 최대하중을 확인하려면 학번 10자리를 입력하세요.</p>
+        <div class="inline-auth-form">
+          <input type="text" id="inline-student-id" maxlength="10" inputmode="numeric" placeholder="학번 10자리 입력 (예: 2025123456)" />
+          <button type="button" id="inline-verify-btn" onclick="verifyMemberId('inline')">인증</button>
+        </div>
+        <p id="inline-auth-error" class="auth-error-msg hidden">⚠️ 숫자 10자리 학번을 정확히 입력해 주세요.</p>
       </div>
 
       <!-- [재학생·교직원 전용] 상세 제원 박스 -->
@@ -101,16 +105,20 @@
     </div>
   </section>
 
-  <!-- 상단 재학생·교직원 인증 팝업 모달 -->
+  <!-- 상단 구성원(재학생/교직원 분리) 인증 팝업 모달 -->
   <div id="auth-modal-overlay" class="bottom-sheet-overlay hidden" onclick="closeAuthModal()"></div>
   <div id="auth-modal" class="auth-modal hidden">
     <h3>🎓 명지전문대학 구성원 인증</h3>
-    <p>재학생 학번(10자리) 또는 교직원 교번(6자리)을 입력하면 모든 층 완강기의 상세 제원을 열람할 수 있습니다.</p>
-    <input type="text" id="modal-student-id" maxlength="10" inputmode="numeric" placeholder="학번 10자리 또는 교번 6자리 숫자 입력" />
-    <p id="modal-auth-error" class="auth-error-msg hidden">⚠️ 학번(10자리) 또는 교번(6자리) 숫자로 입력해야 합니다.</p>
+    <div id="modal-role-tabs" style="display:flex; gap:8px; margin:10px 0 8px;">
+      <button type="button" id="modal-tab-student" onclick="selectAuthRole('modal', 'student')" style="flex:1; padding:8px; border-radius:8px; border:1.5px solid #1e3a8a; background:#1e3a8a; color:#fff; font-weight:700; font-size:0.84rem; cursor:pointer;">🎓 재학생 (10자리)</button>
+      <button type="button" id="modal-tab-staff" onclick="selectAuthRole('modal', 'staff')" style="flex:1; padding:8px; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#475569; font-weight:700; font-size:0.84rem; cursor:pointer;">🏫 교직원 (6자리)</button>
+    </div>
+    <p id="modal-role-desc">재학생 학번 10자리를 입력하면 모든 층 완강기의 상세 제원을 열람할 수 있습니다.</p>
+    <input type="text" id="modal-student-id" maxlength="10" inputmode="numeric" placeholder="학번 10자리 숫자 입력" />
+    <p id="modal-auth-error" class="auth-error-msg hidden">⚠️ 학번은 숫자 10자리로 입력해야 합니다.</p>
     <div class="auth-modal-btns">
       <button type="button" class="btn-cancel" onclick="closeAuthModal()">취소</button>
-      <button type="button" class="btn-confirm" onclick="verifyStudentId('modal-student-id')">인증하기</button>
+      <button type="button" id="modal-verify-btn" class="btn-confirm" onclick="verifyMemberId('modal')">재학생 인증하기</button>
     </div>
   </div>
 

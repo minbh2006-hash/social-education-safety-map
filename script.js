@@ -255,6 +255,11 @@ let isMemberVerified = false;
 let verifiedMemberRole = ""; // "student" | "staff"
 let verifiedMemberId = "";
 
+const selectedRoleByScope = {
+  inline: "student",
+  modal: "student"
+};
+
 // =========================================
 // iOS Safari 배경 스크롤 차단 (내부 스크롤은 정상 허용)
 // =========================================
@@ -365,8 +370,59 @@ function unlockBackgroundScroll() {
 }
 
 // =========================================
-// 재학생(학번 10자리) & 교직원(교번 6자리) 통합 인증 관리
+// 재학생(10자리) / 교직원(6자리) 분리 탭 인증 관리
 // =========================================
+function selectAuthRole(scope, role) {
+  selectedRoleByScope[scope] = role;
+
+  const isStaff = role === "staff";
+  const tabStudent = document.getElementById(`${scope}-tab-student`);
+  const tabStaff = document.getElementById(`${scope}-tab-staff`);
+  const descEl = document.getElementById(`${scope}-role-desc`);
+  const inputEl = document.getElementById(`${scope}-student-id`);
+  const errEl = document.getElementById(`${scope}-auth-error`);
+  const verifyBtn = document.getElementById(`${scope}-verify-btn`);
+
+  if (tabStudent && tabStaff) {
+    tabStudent.style.background = isStaff ? "#f8fafc" : "#1e3a8a";
+    tabStudent.style.color = isStaff ? "#475569" : "#ffffff";
+    tabStudent.style.borderColor = isStaff ? "#cbd5e1" : "#1e3a8a";
+
+    tabStaff.style.background = isStaff ? "#1e3a8a" : "#f8fafc";
+    tabStaff.style.color = isStaff ? "#ffffff" : "#475569";
+    tabStaff.style.borderColor = isStaff ? "#1e3a8a" : "#cbd5e1";
+  }
+
+  if (descEl) {
+    if (scope === "inline") {
+      descEl.textContent = isStaff
+        ? "설치 위치, 형식·제조번호, 제조년월, 로프 길이 및 최대하중을 확인하려면 교번 6자리를 입력하세요."
+        : "설치 위치, 형식·제조번호, 제조년월, 로프 길이 및 최대하중을 확인하려면 학번 10자리를 입력하세요.";
+    } else {
+      descEl.textContent = isStaff
+        ? "교직원 교번 6자리를 입력하면 모든 층 완강기의 상세 제원을 열람할 수 있습니다."
+        : "재학생 학번 10자리를 입력하면 모든 층 완강기의 상세 제원을 열람할 수 있습니다.";
+    }
+  }
+
+  if (inputEl) {
+    inputEl.value = "";
+    inputEl.maxLength = isStaff ? 6 : 10;
+    inputEl.placeholder = isStaff
+      ? "교번 6자리 숫자 입력 (예: 123456)"
+      : "학번 10자리 숫자 입력 (예: 2025123456)";
+    inputEl.focus();
+  }
+
+  if (verifyBtn && scope === "modal") {
+    verifyBtn.textContent = isStaff ? "교직원 인증하기" : "재학생 인증하기";
+  }
+
+  if (errEl) {
+    errEl.classList.add("hidden");
+  }
+}
+
 function updateAuthUI() {
   const badge = document.getElementById("user-mode-badge");
   const authBtn = document.getElementById("open-auth-btn");
@@ -397,26 +453,29 @@ function updateAuthUI() {
   }
 }
 
-function verifyStudentId(inputId) {
-  const inputEl = document.getElementById(inputId);
-  const val = (inputEl ? inputEl.value : "").trim();
-  const isStudent10Digits = /^\d{10}$/.test(val);
-  const isStaff6Digits = /^\d{6}$/.test(val);
+function verifyMemberId(scope) {
+  const role = selectedRoleByScope[scope] || "student";
+  const inputEl = document.getElementById(`${scope}-student-id`);
+  const errEl = document.getElementById(`${scope}-auth-error`);
+  const val = (inputEl ? inputEl.value : "").replace(/\D/g, "").trim();
 
-  const inlineErr = document.getElementById("inline-auth-error");
-  const modalErr = document.getElementById("modal-auth-error");
+  const isStaff = role === "staff";
+  const isValid = isStaff ? /^\d{6}$/.test(val) : /^\d{10}$/.test(val);
 
-  if (!isStudent10Digits && !isStaff6Digits) {
-    if (inputId === "inline-student-id" && inlineErr) inlineErr.classList.remove("hidden");
-    if (inputId === "modal-student-id" && modalErr) modalErr.classList.remove("hidden");
+  if (!isValid) {
+    if (errEl) {
+      errEl.textContent = isStaff
+        ? "⚠️ 교직원 교번 숫자 6자리를 정확히 입력해 주세요."
+        : "⚠️ 재학생 학번 숫자 10자리를 정확히 입력해 주세요.";
+      errEl.classList.remove("hidden");
+    }
     return;
   }
 
-  if (inlineErr) inlineErr.classList.add("hidden");
-  if (modalErr) modalErr.classList.add("hidden");
+  if (errEl) errEl.classList.add("hidden");
 
   isMemberVerified = true;
-  verifiedMemberRole = isStaff6Digits ? "staff" : "student";
+  verifiedMemberRole = role;
   verifiedMemberId = val;
   updateAuthUI();
   closeAuthModal();
@@ -424,6 +483,12 @@ function verifyStudentId(inputId) {
   if (currentOpenItem) {
     renderSpecDetails(currentOpenItem);
   }
+}
+
+// 하위 호환용 래퍼
+function verifyStudentId(inputId) {
+  const scope = inputId && inputId.startsWith("modal") ? "modal" : "inline";
+  verifyMemberId(scope);
 }
 
 function logoutStudent() {
@@ -817,21 +882,45 @@ function getInitialFloorFromURL() {
 }
 
 // =========================================
-// 모바일 핀치 줌(중심점 유지 + 좌우 자유 이동) & 10초 무입력 시 자동 복귀
+// 손가락 위치(핀치/더블탭) 기준 360도 자유 확대 & 10초 무입력 자동 복귀
 // =========================================
 let currentZoom = 1.0;
 const MIN_ZOOM = 1.0;
-const MAX_ZOOM = 2.8;
+const MAX_ZOOM = 3.0;
 const IDLE_RESET_DELAY = 10000; // 10초 (10,000ms)
 let idleZoomTimer = null;
 
-function ensureZoomWrapperScrollable() {
+function enforceZoomLayout() {
+  const viewport = document.getElementById("map-viewport");
   const wrapper = document.getElementById("zoom-wrapper");
-  if (!wrapper) return;
-  wrapper.style.setProperty("overflow-x", "auto", "important");
-  wrapper.style.setProperty("overflow-y", "auto", "important");
-  wrapper.style.setProperty("-webkit-overflow-scrolling", "touch", "important");
-  wrapper.style.setProperty("touch-action", "pan-x pan-y", "important");
+  const container = document.getElementById("map-container");
+  const img = document.getElementById("floor-map-img");
+
+  if (viewport) {
+    viewport.style.setProperty("overflow", "hidden", "important");
+  }
+  if (wrapper) {
+    // flex 중앙 정렬이 확대 시 왼쪽 잘림을 유발하므로 block + 좌우/상하 스크롤 허용으로 강제 고정
+    wrapper.style.setProperty("display", "block", "important");
+    wrapper.style.setProperty("width", "100%", "important");
+    wrapper.style.setProperty("overflow-x", "auto", "important");
+    wrapper.style.setProperty("overflow-y", "auto", "important");
+    wrapper.style.setProperty("-webkit-overflow-scrolling", "touch", "important");
+    wrapper.style.setProperty("touch-action", "pan-x pan-y", "important");
+    wrapper.style.setProperty("text-align", "left", "important");
+  }
+  if (container) {
+    container.style.setProperty("display", "block", "important");
+    container.style.setProperty("position", "relative", "important");
+    container.style.setProperty("margin", "0", "important");
+    container.style.setProperty("max-width", "none", "important");
+  }
+  if (img) {
+    img.style.setProperty("display", "block", "important");
+    img.style.setProperty("width", "100%", "important");
+    img.style.setProperty("max-width", "none", "important");
+    img.style.setProperty("height", "auto", "important");
+  }
 }
 
 function clearIdleZoomTimer() {
@@ -851,34 +940,37 @@ function scheduleIdleZoomReset() {
 }
 
 /**
- * newZoom: 목표 배율
- * smooth: 버튼 클릭 시 부드러운 전환 여부
- * focusClientX, focusClientY: 확대 기준점(생략 시 뷰포트 정중앙 기준)
+ * 어떤 손가락 좌표(focusClientX, focusClientY)든 그 지점의 지도 내부 비율(relX, relY)을
+ * 정확히 계산하여, 확대 직후에도 손가락이 가리킨 지도 지점이 화면 동일 위치에 오도록 스크롤 보정
  */
 function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = null) {
   const wrapper = document.getElementById("zoom-wrapper");
   const container = document.getElementById("map-container");
   if (!wrapper || !container) return;
 
-  ensureZoomWrapperScrollable();
+  enforceZoomLayout();
 
-  const prevZoom = currentZoom;
   const clampedZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(newZoom.toFixed(3))));
+  const rect = wrapper.getBoundingClientRect();
+
+  // 손가락이 짚은 지점의 뷰포트 내 상대 위치 (미지정 시 정중앙)
+  const pointerXInView = focusClientX !== null
+    ? Math.min(wrapper.clientWidth, Math.max(0, focusClientX - rect.left))
+    : (wrapper.clientWidth / 2);
+  const pointerYInView = focusClientY !== null
+    ? Math.min(wrapper.clientHeight, Math.max(0, focusClientY - rect.top))
+    : (wrapper.clientHeight / 2);
+
+  // 확대 전 지도 전체 크기 대비 손가락 위치 비율 (0.0 ~ 1.0)
+  const prevWidth = container.offsetWidth || wrapper.clientWidth || 1;
+  const prevHeight = container.offsetHeight || wrapper.clientHeight || 1;
+  const relX = (wrapper.scrollLeft + pointerXInView) / prevWidth;
+  const relY = (wrapper.scrollTop + pointerYInView) / prevHeight;
+
   currentZoom = clampedZoom;
 
-  // 확대 기준점 계산 (핀치 중심 또는 화면 정중앙)
-  const rect = wrapper.getBoundingClientRect();
-  const originX = focusClientX !== null ? (focusClientX - rect.left) : (wrapper.clientWidth / 2);
-  const originY = focusClientY !== null ? (focusClientY - rect.top) : (wrapper.clientHeight / 2);
-
-  // 확대 전 기준점이 지도 전체에서 차지하던 비율
-  const contentX = wrapper.scrollLeft + originX;
-  const contentY = wrapper.scrollTop + originY;
-  const scaleRatio = clampedZoom / prevZoom;
-
-  container.style.transition = smooth
-    ? "width 0.35s cubic-bezier(0.25, 0.8, 0.25, 1)"
-    : "none";
+  // 전환 애니메이션 없이 즉시 너비를 갱신해야 스크롤 좌표가 1px 오차 없이 정확히 맞물림
+  container.style.transition = "none";
   container.style.width = `${clampedZoom * 100}%`;
 
   container.querySelectorAll(".marker-descender").forEach(btn => {
@@ -887,23 +979,15 @@ function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = n
   });
   updateMarkerFonts();
 
-  // 확대 직후 기준점이 화면 같은 위치에 머물도록 스크롤 좌표 보정
   if (clampedZoom > 1.0) {
-    const targetScrollLeft = Math.max(0, contentX * scaleRatio - originX);
-    const targetScrollTop = Math.max(0, contentY * scaleRatio - originY);
+    // 레이아웃 즉시 리플로우 후 새 크기 기준으로 스크롤 좌표 반영
+    const nextWidth = container.offsetWidth;
+    const nextHeight = container.offsetHeight;
+    const targetLeft = Math.max(0, relX * nextWidth - pointerXInView);
+    const targetTop = Math.max(0, relY * nextHeight - pointerYInView);
 
-    if (smooth) {
-      requestAnimationFrame(() => {
-        wrapper.scrollTo({
-          left: targetScrollLeft,
-          top: targetScrollTop,
-          behavior: "smooth"
-        });
-      });
-    } else {
-      wrapper.scrollLeft = targetScrollLeft;
-      wrapper.scrollTop = targetScrollTop;
-    }
+    wrapper.scrollLeft = targetLeft;
+    wrapper.scrollTop = targetTop;
     scheduleIdleZoomReset();
   } else {
     clearIdleZoomTimer();
@@ -920,14 +1004,17 @@ function resetZoom() {
   applyZoom(1.0, true, null, null);
 }
 
-(function initPinchAndIdleReset() {
+(function initPinchDoubleTapAndIdleReset() {
   const wrapper = document.getElementById("zoom-wrapper");
   if (!wrapper) return;
 
-  ensureZoomWrapperScrollable();
+  enforceZoomLayout();
 
   let initialDistance = 0;
   let initialZoom = 1.0;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
 
   ["scroll", "touchstart", "touchmove", "pointerdown", "wheel"].forEach(evtName => {
     wrapper.addEventListener(evtName, () => {
@@ -935,6 +1022,36 @@ function resetZoom() {
         scheduleIdleZoomReset();
       }
     }, { passive: true });
+  });
+
+  // 두 번 빠르게 탭(더블탭) 시에도 해당 손가락 위치 중심으로 2배 확대 / 원복
+  wrapper.addEventListener("touchend", (e) => {
+    initialDistance = 0;
+    if (currentZoom > 1.0) {
+      scheduleIdleZoomReset();
+    }
+
+    if (e.changedTouches && e.changedTouches.length === 1 && e.touches.length === 0) {
+      // 마커 버튼 클릭은 제외
+      if (e.target && e.target.closest && e.target.closest(".map-marker")) return;
+
+      const touch = e.changedTouches[0];
+      const now = Date.now();
+      const dist = Math.hypot(touch.clientX - lastTapX, touch.clientY - lastTapY);
+
+      if (now - lastTapTime < 280 && dist < 35) {
+        if (currentZoom > 1.05) {
+          resetZoom();
+        } else {
+          applyZoom(2.1, false, touch.clientX, touch.clientY);
+        }
+        lastTapTime = 0;
+      } else {
+        lastTapTime = now;
+        lastTapX = touch.clientX;
+        lastTapY = touch.clientY;
+      }
+    }
   });
 
   wrapper.addEventListener("touchstart", (e) => {
@@ -961,14 +1078,10 @@ function resetZoom() {
     }
   }, { passive: false });
 
-  wrapper.addEventListener("touchend", () => {
-    initialDistance = 0;
-    if (currentZoom > 1.0) {
-      scheduleIdleZoomReset();
-    }
+  window.addEventListener("resize", () => {
+    enforceZoomLayout();
+    updateMarkerFonts();
   });
-
-  window.addEventListener("resize", updateMarkerFonts);
 })();
 
 // 초기 실행

@@ -485,7 +485,6 @@ function verifyMemberId(scope) {
   }
 }
 
-// 하위 호환용 래퍼
 function verifyStudentId(inputId) {
   const scope = inputId && inputId.startsWith("modal") ? "modal" : "inline";
   verifyMemberId(scope);
@@ -644,11 +643,17 @@ function renderSpecDetails(item) {
 
 function normalizeSheetPosition(sheet) {
   if (!sheet) return;
-  sheet.style.setProperty("left", "0", "important");
-  sheet.style.setProperty("right", "0", "important");
+  sheet.style.setProperty("position", "fixed", "important");
+  sheet.style.setProperty("left", "0px", "important");
+  sheet.style.setProperty("right", "0px", "important");
+  sheet.style.setProperty("bottom", "0px", "important");
+  sheet.style.setProperty("width", "100%", "important");
+  sheet.style.setProperty("max-width", "560px", "important");
+  sheet.style.setProperty("box-sizing", "border-box", "important");
   sheet.style.setProperty("margin-left", "auto", "important");
   sheet.style.setProperty("margin-right", "auto", "important");
-  sheet.style.setProperty("transform", "translateY(0px)", "important");
+  sheet.style.setProperty("animation", "none", "important");
+  sheet.style.setProperty("transform", "translate3d(0px, 0px, 0px)", "important");
   sheet.style.setProperty("overscroll-behavior", "contain", "important");
 }
 
@@ -695,11 +700,6 @@ function openBottomSheet(item) {
   lockBackgroundScroll();
 
   const sheet = document.getElementById("info-bottom-sheet");
-  if (sheet) {
-    sheet.style.transition = "none";
-    normalizeSheetPosition(sheet);
-  }
-
   const titleEl = document.getElementById("sheet-title");
   const closeXBtn = ensureSheetHeaderControls();
   titleEl.innerHTML = `<span>${item.title}</span>`;
@@ -761,6 +761,12 @@ function openBottomSheet(item) {
 
   document.getElementById("bottom-sheet-overlay").classList.remove("hidden");
   sheet.classList.remove("hidden");
+  sheet.style.transition = "none";
+  normalizeSheetPosition(sheet);
+
+  requestAnimationFrame(() => {
+    normalizeSheetPosition(sheet);
+  });
 
   const sheetContent = sheet.querySelector(".sheet-content");
   if (sheetContent) sheetContent.scrollTop = 0;
@@ -813,7 +819,7 @@ function closeBottomSheet() {
     const delta = clientY - startY;
     if (delta > 0) {
       currentDeltaY = delta;
-      sheet.style.setProperty("transform", `translateY(${delta}px)`, "important");
+      sheet.style.setProperty("transform", `translate3d(0px, ${delta}px, 0px)`, "important");
     }
   };
 
@@ -823,13 +829,13 @@ function closeBottomSheet() {
 
     if (currentDeltaY > 65) {
       sheet.style.transition = "transform 0.22s ease-out";
-      sheet.style.setProperty("transform", "translateY(100%)", "important");
+      sheet.style.setProperty("transform", "translate3d(0px, 100%, 0px)", "important");
       setTimeout(() => {
         closeBottomSheet();
       }, 200);
     } else {
       sheet.style.transition = "transform 0.22s ease-out";
-      sheet.style.setProperty("transform", "translateY(0px)", "important");
+      sheet.style.setProperty("transform", "translate3d(0px, 0px, 0px)", "important");
     }
   };
 
@@ -900,7 +906,6 @@ function enforceZoomLayout() {
     viewport.style.setProperty("overflow", "hidden", "important");
   }
   if (wrapper) {
-    // flex 중앙 정렬이 확대 시 왼쪽 잘림을 유발하므로 block + 좌우/상하 스크롤 허용으로 강제 고정
     wrapper.style.setProperty("display", "block", "important");
     wrapper.style.setProperty("width", "100%", "important");
     wrapper.style.setProperty("overflow-x", "auto", "important");
@@ -939,10 +944,6 @@ function scheduleIdleZoomReset() {
   }, IDLE_RESET_DELAY);
 }
 
-/**
- * 어떤 손가락 좌표(focusClientX, focusClientY)든 그 지점의 지도 내부 비율(relX, relY)을
- * 정확히 계산하여, 확대 직후에도 손가락이 가리킨 지도 지점이 화면 동일 위치에 오도록 스크롤 보정
- */
 function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = null) {
   const wrapper = document.getElementById("zoom-wrapper");
   const container = document.getElementById("map-container");
@@ -953,7 +954,6 @@ function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = n
   const clampedZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(newZoom.toFixed(3))));
   const rect = wrapper.getBoundingClientRect();
 
-  // 손가락이 짚은 지점의 뷰포트 내 상대 위치 (미지정 시 정중앙)
   const pointerXInView = focusClientX !== null
     ? Math.min(wrapper.clientWidth, Math.max(0, focusClientX - rect.left))
     : (wrapper.clientWidth / 2);
@@ -961,7 +961,6 @@ function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = n
     ? Math.min(wrapper.clientHeight, Math.max(0, focusClientY - rect.top))
     : (wrapper.clientHeight / 2);
 
-  // 확대 전 지도 전체 크기 대비 손가락 위치 비율 (0.0 ~ 1.0)
   const prevWidth = container.offsetWidth || wrapper.clientWidth || 1;
   const prevHeight = container.offsetHeight || wrapper.clientHeight || 1;
   const relX = (wrapper.scrollLeft + pointerXInView) / prevWidth;
@@ -969,7 +968,6 @@ function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = n
 
   currentZoom = clampedZoom;
 
-  // 전환 애니메이션 없이 즉시 너비를 갱신해야 스크롤 좌표가 1px 오차 없이 정확히 맞물림
   container.style.transition = "none";
   container.style.width = `${clampedZoom * 100}%`;
 
@@ -980,7 +978,6 @@ function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = n
   updateMarkerFonts();
 
   if (clampedZoom > 1.0) {
-    // 레이아웃 즉시 리플로우 후 새 크기 기준으로 스크롤 좌표 반영
     const nextWidth = container.offsetWidth;
     const nextHeight = container.offsetHeight;
     const targetLeft = Math.max(0, relX * nextWidth - pointerXInView);
@@ -1024,7 +1021,6 @@ function resetZoom() {
     }, { passive: true });
   });
 
-  // 두 번 빠르게 탭(더블탭) 시에도 해당 손가락 위치 중심으로 2배 확대 / 원복
   wrapper.addEventListener("touchend", (e) => {
     initialDistance = 0;
     if (currentZoom > 1.0) {
@@ -1032,7 +1028,6 @@ function resetZoom() {
     }
 
     if (e.changedTouches && e.changedTouches.length === 1 && e.touches.length === 0) {
-      // 마커 버튼 클릭은 제외
       if (e.target && e.target.closest && e.target.closest(".map-marker")) return;
 
       const touch = e.changedTouches[0];

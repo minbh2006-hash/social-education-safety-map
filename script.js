@@ -251,8 +251,9 @@ let currentFloor = "8F";
 let currentVideoUrl = DEMO_VIDEO_URL;
 let currentPhotos = [];
 let currentOpenItem = null;
-let isStudentVerified = false;
-let verifiedStudentId = "";
+let isMemberVerified = false;
+let verifiedMemberRole = ""; // "student" | "staff"
+let verifiedMemberId = "";
 
 // =========================================
 // iOS Safari 배경 스크롤 차단 (내부 스크롤은 정상 허용)
@@ -285,18 +286,15 @@ function handleGlobalTouchMove(e) {
   const insideSheet = sheet && !sheet.classList.contains("hidden") && sheet.contains(target);
   const insideModal = authModal && !authModal.classList.contains("hidden") && authModal.contains(target);
 
-  // 바텀 시트나 모달 바깥(어두운 배경, 지도 등) 터치 이동은 무조건 차단
   if (!insideSheet && !insideModal) {
     e.preventDefault();
     return;
   }
 
-  // 상단 손잡이 드래그 핸들은 자체 드래그 로직이 처리
   if (target.closest && target.closest(".sheet-drag-handle")) {
     return;
   }
 
-  // 실제 스크롤되는 영역(.sheet-content 또는 #info-bottom-sheet)을 찾아 경계에서만 차단
   const scrollContainer = findScrollableContainer(sheet, authModal, insideSheet);
   if (!scrollContainer || e.touches.length !== 1) return;
 
@@ -313,13 +311,11 @@ function handleGlobalTouchMove(e) {
     return;
   }
 
-  // 맨 위에서 아래로 더 당길 때만 차단
   if (scrollTop <= 0 && deltaY > 0) {
     e.preventDefault();
     return;
   }
 
-  // 맨 아래에서 위로 더 밀 때만 차단
   if (scrollTop + clientHeight >= scrollHeight - 1 && deltaY < 0) {
     e.preventDefault();
     return;
@@ -369,7 +365,7 @@ function unlockBackgroundScroll() {
 }
 
 // =========================================
-// 재학생 학번 10자리 인증 관리
+// 재학생(학번 10자리) & 교직원(교번 6자리) 통합 인증 관리
 // =========================================
 function updateAuthUI() {
   const badge = document.getElementById("user-mode-badge");
@@ -377,8 +373,9 @@ function updateAuthUI() {
   const lockBox = document.getElementById("student-lock-box");
   const specBox = document.getElementById("student-spec-box");
 
-  if (isStudentVerified) {
-    badge.textContent = `🎓 재학생 (${verifiedStudentId})`;
+  if (isMemberVerified) {
+    const roleLabel = verifiedMemberRole === "staff" ? "🏫 교직원" : "🎓 재학생";
+    badge.textContent = `${roleLabel} (${verifiedMemberId})`;
     badge.classList.remove("guest");
     badge.classList.add("student");
 
@@ -392,7 +389,7 @@ function updateAuthUI() {
     badge.classList.remove("student");
     badge.classList.add("guest");
 
-    authBtn.textContent = "🎓 재학생 인증";
+    authBtn.textContent = "🎓 구성원 인증";
     authBtn.onclick = openAuthModal;
 
     if (lockBox) lockBox.classList.remove("hidden");
@@ -403,12 +400,13 @@ function updateAuthUI() {
 function verifyStudentId(inputId) {
   const inputEl = document.getElementById(inputId);
   const val = (inputEl ? inputEl.value : "").trim();
-  const isValid10Digits = /^\d{10}$/.test(val);
+  const isStudent10Digits = /^\d{10}$/.test(val);
+  const isStaff6Digits = /^\d{6}$/.test(val);
 
   const inlineErr = document.getElementById("inline-auth-error");
   const modalErr = document.getElementById("modal-auth-error");
 
-  if (!isValid10Digits) {
+  if (!isStudent10Digits && !isStaff6Digits) {
     if (inputId === "inline-student-id" && inlineErr) inlineErr.classList.remove("hidden");
     if (inputId === "modal-student-id" && modalErr) modalErr.classList.remove("hidden");
     return;
@@ -417,8 +415,9 @@ function verifyStudentId(inputId) {
   if (inlineErr) inlineErr.classList.add("hidden");
   if (modalErr) modalErr.classList.add("hidden");
 
-  isStudentVerified = true;
-  verifiedStudentId = val;
+  isMemberVerified = true;
+  verifiedMemberRole = isStaff6Digits ? "staff" : "student";
+  verifiedMemberId = val;
   updateAuthUI();
   closeAuthModal();
 
@@ -428,8 +427,9 @@ function verifyStudentId(inputId) {
 }
 
 function logoutStudent() {
-  isStudentVerified = false;
-  verifiedStudentId = "";
+  isMemberVerified = false;
+  verifiedMemberRole = "";
+  verifiedMemberId = "";
   const inlineInput = document.getElementById("inline-student-id");
   const modalInput = document.getElementById("modal-student-id");
   if (inlineInput) inlineInput.value = "";
@@ -642,7 +642,6 @@ function openBottomSheet(item) {
 
   currentPhotos = item.images || [];
 
-  // 0. 현장 장애물(사물함·창문 개방 불가) 경고 배너 처리
   let warnBanner = document.getElementById("hazard-warning-banner");
   if (!warnBanner) {
     warnBanner = document.createElement("div");
@@ -666,7 +665,6 @@ function openBottomSheet(item) {
     warnBanner.style.display = "none";
   }
 
-  // 1. 근경(-1) / 원경(-2) 사진 영역 (외부인·재학생 공통)
   const imgBox = document.querySelector(".sheet-image-box");
   imgBox.innerHTML = `
     <div class="photo-toggle-bar">
@@ -676,7 +674,6 @@ function openBottomSheet(item) {
     <img id="active-sheet-img" src="${currentPhotos[0] || ''}" alt="현장 사진" onerror="this.style.display='none'">
   `;
 
-  // 2. 비상 탈출 4단계 착용/사용법 (외부인·재학생 공통)
   document.getElementById("guide-title").textContent = "🚨 비상 탈출 4단계 착용·사용법";
   document.getElementById("guide-sub").textContent = "기기 부착 기준";
   document.getElementById("guide-grid").innerHTML = `
@@ -691,10 +688,9 @@ function openBottomSheet(item) {
   videoBtn.textContent = "🎬 33초 완강기 사용법 시연 영상 보기";
   currentVideoUrl = item.videoUrl || DEMO_VIDEO_URL;
 
-  // 3. 재학생 인증 여부에 따라 상세 제원 표시 또는 잠금
   document.getElementById("inline-auth-error").classList.add("hidden");
   updateAuthUI();
-  if (isStudentVerified) {
+  if (isMemberVerified) {
     renderSpecDetails(item);
   }
 
@@ -821,13 +817,22 @@ function getInitialFloorFromURL() {
 }
 
 // =========================================
-// 모바일 핀치 줌 & 10초 무입력 시 부드러운 자동 복귀 제어
+// 모바일 핀치 줌(중심점 유지 + 좌우 자유 이동) & 10초 무입력 시 자동 복귀
 // =========================================
 let currentZoom = 1.0;
 const MIN_ZOOM = 1.0;
 const MAX_ZOOM = 2.8;
 const IDLE_RESET_DELAY = 10000; // 10초 (10,000ms)
 let idleZoomTimer = null;
+
+function ensureZoomWrapperScrollable() {
+  const wrapper = document.getElementById("zoom-wrapper");
+  if (!wrapper) return;
+  wrapper.style.setProperty("overflow-x", "auto", "important");
+  wrapper.style.setProperty("overflow-y", "auto", "important");
+  wrapper.style.setProperty("-webkit-overflow-scrolling", "touch", "important");
+  wrapper.style.setProperty("touch-action", "pan-x pan-y", "important");
+}
 
 function clearIdleZoomTimer() {
   if (idleZoomTimer) {
@@ -845,15 +850,36 @@ function scheduleIdleZoomReset() {
   }, IDLE_RESET_DELAY);
 }
 
-function applyZoom(newZoom, smooth = true) {
-  currentZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(newZoom.toFixed(2))));
+/**
+ * newZoom: 목표 배율
+ * smooth: 버튼 클릭 시 부드러운 전환 여부
+ * focusClientX, focusClientY: 확대 기준점(생략 시 뷰포트 정중앙 기준)
+ */
+function applyZoom(newZoom, smooth = true, focusClientX = null, focusClientY = null) {
+  const wrapper = document.getElementById("zoom-wrapper");
   const container = document.getElementById("map-container");
-  if (!container) return;
+  if (!wrapper || !container) return;
+
+  ensureZoomWrapperScrollable();
+
+  const prevZoom = currentZoom;
+  const clampedZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(newZoom.toFixed(3))));
+  currentZoom = clampedZoom;
+
+  // 확대 기준점 계산 (핀치 중심 또는 화면 정중앙)
+  const rect = wrapper.getBoundingClientRect();
+  const originX = focusClientX !== null ? (focusClientX - rect.left) : (wrapper.clientWidth / 2);
+  const originY = focusClientY !== null ? (focusClientY - rect.top) : (wrapper.clientHeight / 2);
+
+  // 확대 전 기준점이 지도 전체에서 차지하던 비율
+  const contentX = wrapper.scrollLeft + originX;
+  const contentY = wrapper.scrollTop + originY;
+  const scaleRatio = clampedZoom / prevZoom;
 
   container.style.transition = smooth
-    ? "width 0.45s cubic-bezier(0.25, 0.8, 0.25, 1)"
+    ? "width 0.35s cubic-bezier(0.25, 0.8, 0.25, 1)"
     : "none";
-  container.style.width = `${currentZoom * 100}%`;
+  container.style.width = `${clampedZoom * 100}%`;
 
   container.querySelectorAll(".marker-descender").forEach(btn => {
     btn.style.transition = "none";
@@ -861,30 +887,44 @@ function applyZoom(newZoom, smooth = true) {
   });
   updateMarkerFonts();
 
-  if (currentZoom > 1.0) {
+  // 확대 직후 기준점이 화면 같은 위치에 머물도록 스크롤 좌표 보정
+  if (clampedZoom > 1.0) {
+    const targetScrollLeft = Math.max(0, contentX * scaleRatio - originX);
+    const targetScrollTop = Math.max(0, contentY * scaleRatio - originY);
+
+    if (smooth) {
+      requestAnimationFrame(() => {
+        wrapper.scrollTo({
+          left: targetScrollLeft,
+          top: targetScrollTop,
+          behavior: "smooth"
+        });
+      });
+    } else {
+      wrapper.scrollLeft = targetScrollLeft;
+      wrapper.scrollTop = targetScrollTop;
+    }
     scheduleIdleZoomReset();
   } else {
     clearIdleZoomTimer();
+    wrapper.scrollTo({ left: 0, top: 0, behavior: smooth ? "smooth" : "auto" });
   }
 }
 
 function changeZoom(delta) {
-  applyZoom(currentZoom + delta, true);
+  applyZoom(currentZoom + delta, true, null, null);
 }
 
 function resetZoom() {
   clearIdleZoomTimer();
-  applyZoom(1.0, true);
-
-  const wrapper = document.getElementById("zoom-wrapper");
-  if (wrapper) {
-    wrapper.scrollTo({ left: 0, top: 0, behavior: "smooth" });
-  }
+  applyZoom(1.0, true, null, null);
 }
 
 (function initPinchAndIdleReset() {
   const wrapper = document.getElementById("zoom-wrapper");
   if (!wrapper) return;
+
+  ensureZoomWrapperScrollable();
 
   let initialDistance = 0;
   let initialZoom = 1.0;
@@ -913,7 +953,11 @@ function resetZoom() {
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const currentDistance = Math.hypot(dx, dy);
       const ratio = currentDistance / initialDistance;
-      applyZoom(initialZoom * ratio, false);
+
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+
+      applyZoom(initialZoom * ratio, false, midX, midY);
     }
   }, { passive: false });
 

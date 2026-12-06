@@ -1,5 +1,5 @@
 // 층별 마커 좌표(x%, y%) 및 현장 실측 상세 제원 데이터 (1: 근경, 2: 원경)
-const DEMO_VIDEO_URL = "https://youtu.be/tkbmZBRbZyg?si=-onji5TrHhEoMDqd";
+const DEMO_VIDEO_URL = "https://www.youtube.com/shorts/tkbmZBRbZyg";
 
 const safetyMapData = {
   "8F": {

@@ -64,7 +64,8 @@ const safetyMapData = {
         users: "1명",
         weight: "1500N, 150kg",
         status: "⚠️ 사용 불가 (사물함 적치 및 탈출 창문 개방 불가)",
-        warning: "🚨 [긴급 대피 주의] 사물함과 창문 구조물로 인해 탈출구 접근 및 완강기 하강이 차단되어 있습니다. 화재 시 즉시 반대편(동측 701호 앞 완강기) 또는 중앙 비상계단을 이용하세요.",
+        warningTitle: "🚨 긴급 대피 주의",
+        warning: "사물함과 창문 구조물로 인해 탈출구 접근 및 완강기 하강이 차단되어 있습니다. 화재 시 즉시 반대편(동측 701호 앞 완강기) 또는 중앙 비상계단을 이용하세요.",
         videoUrl: DEMO_VIDEO_URL
       },
       {
@@ -238,7 +239,8 @@ const safetyMapData = {
         users: "1명",
         weight: "100kg",
         status: "⚠️ 조건부 사용 (창문 결속 장치 절단 불가 시 우회 대피 필수)",
-        warning: "🚨 [긴급 대피 주의] 사물함 및 창문 잠금 결속으로 탈출 창문이 막혀 있습니다. 자를 수 있는 도구로 결속 장치를 끊고 창문을 열 수 있는 경우가 아니라면, 지체하지 말고 반대편(서측 304호 앞 완강기) 또는 중앙 비상계단을 이용하세요.",
+        warningTitle: "🚨 긴급 대피 주의",
+        warning: "사물함 및 창문 잠금 결속으로 탈출 창문이 막혀 있습니다. 자를 수 있는 도구로 결속 장치를 끊고 창문을 열 수 있는 경우가 아니라면, 지체하지 말고 반대편(서측 304호 앞 완강기) 또는 중앙 비상계단을 이용하세요.",
         videoUrl: DEMO_VIDEO_URL
       },
       { id: "3F-STAIR-01", type: "stairs", label: "비상계단", x: 11.5, y: 74.0 },
@@ -695,6 +697,16 @@ function ensureSheetHeaderControls() {
   return closeXBtn;
 }
 
+function toggleHazardDetail() {
+  const detailBox = document.getElementById("hazard-warning-detail");
+  const arrowEl = document.getElementById("hazard-warning-arrow");
+  if (!detailBox || !arrowEl) return;
+
+  const isClosed = detailBox.style.display === "none";
+  detailBox.style.display = isClosed ? "block" : "none";
+  arrowEl.textContent = isClosed ? "▲" : "▼";
+}
+
 function openBottomSheet(item) {
   currentOpenItem = item;
   lockBackgroundScroll();
@@ -707,6 +719,7 @@ function openBottomSheet(item) {
 
   currentPhotos = item.images || [];
 
+  // 0. 긴급 대피 주의 접이식 배너 (기본: '🚨 긴급 대피 주의' 버튼만 표시 -> 터치 시 사유 및 대피 안내 펼침)
   let warnBanner = document.getElementById("hazard-warning-banner");
   if (!warnBanner) {
     warnBanner = document.createElement("div");
@@ -720,14 +733,43 @@ function openBottomSheet(item) {
     warnBanner.style.border = "1.5px solid #dc2626";
     warnBanner.style.color = "#991b1b";
     warnBanner.style.borderRadius = "10px";
-    warnBanner.style.padding = "11px 13px";
     warnBanner.style.marginBottom = "12px";
-    warnBanner.style.fontSize = "0.84rem";
-    warnBanner.style.fontWeight = "700";
-    warnBanner.style.lineHeight = "1.45";
-    warnBanner.textContent = item.warning;
+    warnBanner.style.overflow = "hidden";
+
+    warnBanner.innerHTML = `
+      <button type="button" onclick="toggleHazardDetail()" style="
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 14px;
+        border: none;
+        background: transparent;
+        color: #991b1b;
+        font-size: 0.9rem;
+        font-weight: 800;
+        cursor: pointer;
+        text-align: left;
+      ">
+        <span>${item.warningTitle || "🚨 긴급 대피 주의"}</span>
+        <span style="font-size: 0.78rem; font-weight: 700; color: #b91c1c;">
+          사유 보기 <span id="hazard-warning-arrow">▼</span>
+        </span>
+      </button>
+      <div id="hazard-warning-detail" style="
+        display: none;
+        padding: 10px 14px 12px;
+        border-top: 1px dashed #fca5a5;
+        background: #fff5f5;
+        font-size: 0.84rem;
+        font-weight: 600;
+        line-height: 1.5;
+        color: #7f1d1d;
+      ">${item.warning}</div>
+    `;
   } else {
     warnBanner.style.display = "none";
+    warnBanner.innerHTML = "";
   }
 
   const imgBox = document.querySelector(".sheet-image-box");
